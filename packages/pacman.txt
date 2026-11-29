@@ -147,7 +147,9 @@ npm
 nss-mdns
 obs-studio
 okular
+ollama-vulkan
 opencl-mesa
+opencode
 openrgb
 openssh
 os-prober
