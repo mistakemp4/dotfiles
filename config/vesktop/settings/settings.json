@@ -244,7 +244,7 @@
         "ImageZoom": {
             "enabled": true,
             "size": 328.9757414093062,
-            "zoom": 3.164071781673915,
+            "zoom": 6.410179454184787,
             "nearestNeighbour": false,
             "square": false,
             "invertScroll": true,
@@ -567,7 +567,8 @@
             "overrideCommonKeybinds": true
         },
         "WebScreenShareFixes": {
-            "enabled": true
+            "enabled": true,
+            "betterCodecs": false
         },
         "WhoReacted": {
             "enabled": true,
@@ -584,7 +585,8 @@
         },
         "NoTrack": {
             "enabled": true,
-            "disableAnalytics": true
+            "disableAnalytics": true,
+            "allowBadgeTracking": true
         },
         "Settings": {
             "enabled": true,
@@ -620,6 +622,15 @@
         },
         "ExpressionManager": {
             "enabled": false
+        },
+        "BetterSearch": {
+            "enabled": false
+        },
+        "MutedServersActivityBadge": {
+            "enabled": false
+        },
+        "BetterYouTubeEmbeds": {
+            "enabled": true
         }
     },
     "uiElements": {
@@ -636,7 +647,8 @@
         "authenticated": true,
         "url": "https://api.vencord.dev/",
         "settingsSync": true,
-        "settingsSyncVersion": 1793317295741
+        "settingsSyncVersion": 1795659254144
     },
-    "nativeTitleBar": false
+    "nativeTitleBar": false,
+    "disableBackgroundOptimization": true
 }
