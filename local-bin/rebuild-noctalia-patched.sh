@@ -62,7 +62,8 @@ if [ -f "$BUILD/build.ninja" ]; then
 else
     meson setup "$BUILD" "$SRC" "${args[@]}" || fail "meson setup"
 fi
-meson compile -C "$BUILD" noctalia || fail "compile"
+# all install targets, e.g. noctalia-pam-helper
+meson compile -C "$BUILD" || fail "compile"
 meson install --no-rebuild --quiet -C "$BUILD" || fail "install"
 
 "$binary" --version 2>/dev/null | grep -qF "$version" || fail "built binary doesn't report version $version"
