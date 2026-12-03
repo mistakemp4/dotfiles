@@ -9,32 +9,25 @@ local PAPER, JET, INK_SOFT, TRACK = "#fbf7f2", "#0d0908", "#5b4a44", "#2b1a15"
 local BLACK_ALPHA = 0.88
 local MPRIS = "org.mpris.MediaPlayer2."
 local TITLE_UNITS, ARTIST_UNITS = 200, 44
-local MARQUEE_PAD, MARQUEE_GAP, MARQUEE_STEP, MARQUEE_AVAIL = 8, 96, 4, 562
-local MARQUEE_FRAME_MS, MARQUEE_HOLD_MS = 50, 1500
+local BAND_W, HEAD_H = W - SPLIT_X, SPLIT_Y + OVERLAP
+local TITLE_W, TITLE_PAD, TITLE_GAP = 290, 4, 48
+local MARQUEE_SPEED, MARQUEE_STEP_MS, MARQUEE_HOLD_MS = 40, 1000 / 60, 1500
+local PRELOAD_MS = 150
 
 local HEAD_SCRIPT = [[
 set -e
 export FONTCONFIG_FILE=@FONTS@
 cd @DIR@
 rsvg-convert -w @ART_W@ art.svg -o @ART_OUT@
-rsvg-convert -w @BAND_W@ band.svg -o band.png
+rsvg-convert -w @BAND_W@ band.svg -o @BAND_OUT@
 rsvg-convert -w 4000 title.svg -o title-raw.png
 read tw tx <<EOF
 $(magick title-raw.png -trim -format '%w %X' info:)
 EOF
 tx=${tx#+}
-magick title-raw.png -crop "${tw}x@BAND_H@+${tx}+0" +repage title.png
-if [ "$tw" -le @AVAIL@ ]; then
-  magick band.png title.png -geometry +@PAD@+0 -compose atop -composite @PREFIX@-000.png
-  echo 1
-else
-  period=$((tw + @GAP@))
-  n=$(( (period + @STEP@ - 1) / @STEP@ ))
-  magick title.png -background none -gravity west -extent "${period}x@BAND_H@" strip1.png
-  magick strip1.png strip1.png +append strip.png
-  magick band.png -duplicate $((n - 1)) null: \( strip.png -duplicate $((n - 1)) -virtual-pixel transparent -define distort:viewport=@BAND_W@x@BAND_H@+0+0 -distort SRT "0,0 1 0 %[fx:@PAD@-t*@STEP@],0" \) -compose atop -layers composite @PREFIX@-%03d.png
-  echo "$n"
-fi
+w=$(( (tw + 3) / 4 * 4 ))
+magick title-raw.png -crop "${tw}x@BAND_H@+${tx}+0" +repage -background none -gravity west -extent "${w}x@BAND_H@" @TITLE_OUT@
+echo "$w"
 ]]
 
 noctalia.setUpdateInterval(1000)
@@ -48,9 +41,9 @@ local buses, lastScan = {}, nil
 local active, track = nil, nil
 local polling = false
 local artKey, artPath, artLoading = nil, nil, false
-local head = { key = nil, failedKey = nil, art = nil, gen = nil, frames = 0, busy = false, pending = false }
-local bottom = { key = nil, path = nil, busy = false, pending = false }
-local frameIndex, frameClock = 0, 0
+local head = { key = nil, failedKey = nil, shown = nil, staged = nil, age = 0, busy = false, pending = false }
+local bottom = { key = nil, shown = nil, staged = nil, age = 0, busy = false, pending = false }
+local marqueeClock, marqueeStep = 0, 0
 
 local redraw, togglePlayback
 
@@ -151,35 +144,105 @@ local function titleDoc(title, color)
   )
 end
 
-local function framePath(i)
-  return string.format("%s/title-%s-%03d.png", dataDir, head.gen, i)
+local function scrolling()
+  return head.shown ~= nil and head.shown.titleW > TITLE_W - TITLE_PAD
+end
+
+local function headImages(h, visible)
+  return
+    ui.image({ path = h.art, width = SPLIT_X + OVERLAP, height = HEAD_H, fit = "stretch", visible = visible }),
+    ui.image({ path = h.band, width = BAND_W, height = HEAD_H, fit = "stretch", visible = visible })
+end
+
+local function titleImage(h, x, visible)
+  return ui.image({ path = h.title, width = h.titleW, height = HEAD_H, fit = "stretch", translateX = x, visible = visible })
+end
+
+local function bottomImage(path, visible)
+  return ui.image({ path = path, width = W, height = H - SPLIT_Y, fit = "stretch", visible = visible })
 end
 
 local function show()
-  if not head.art or not bottom.path then
+  local h = head.shown
+  if not h or not bottom.shown then
     return
   end
-  desktopWidget.render(ui.column({ gap = -OVERLAP, onClick = togglePlayback }, {
+  local x = TITLE_PAD - marqueeStep * MARQUEE_STEP_MS * MARQUEE_SPEED / 1000
+  local titles = { titleImage(h, x, true) }
+  if scrolling() then
+    table.insert(titles, titleImage(h, x, true))
+  end
+  local art, band = headImages(h, true)
+  local children = {
     ui.row({ gap = -OVERLAP }, {
-      ui.image({ path = head.art, width = SPLIT_X + OVERLAP, height = SPLIT_Y + OVERLAP, fit = "stretch" }),
-      ui.image({ path = framePath(frameIndex), width = W - SPLIT_X, height = SPLIT_Y + OVERLAP, fit = "stretch" }),
+      art,
+      ui.row({ gap = -BAND_W, width = BAND_W, height = HEAD_H }, {
+        band,
+        ui.row({ gap = TITLE_GAP, width = TITLE_W, height = HEAD_H, clip = true }, titles),
+      }),
     }),
-    ui.image({ path = bottom.path, width = W, height = H - SPLIT_Y, fit = "stretch" }),
-  }))
+    bottomImage(bottom.shown, true),
+  }
+  -- hidden images still decode
+  if head.staged then
+    local nextArt, nextBand = headImages(head.staged, false)
+    table.insert(children, nextArt)
+    table.insert(children, nextBand)
+    table.insert(children, titleImage(head.staged, 0, false))
+  end
+  if bottom.staged then
+    table.insert(children, bottomImage(bottom.staged, false))
+  end
+  desktopWidget.render(ui.column({ gap = -OVERLAP, onClick = togglePlayback }, children))
 end
 
-local function dropHead(art, gen)
-  if art then
-    noctalia.removeFile(art)
+local function dropHead(h)
+  if h then
+    noctalia.removeFile(h.art)
+    noctalia.removeFile(h.band)
+    noctalia.removeFile(h.title)
   end
-  if not gen then
+end
+
+local function dropBottom(path)
+  if path then
+    noctalia.removeFile(path)
+  end
+end
+
+local function updateTicks()
+  desktopWidget.setNeedsFrameTick(scrolling() or head.staged ~= nil or bottom.staged ~= nil)
+end
+
+local function release(part)
+  part.busy = false
+  if part.pending then
+    part.pending = false
+    redraw()
+  end
+end
+
+local function swap(part, drop)
+  local old = part.shown
+  part.shown, part.staged = part.staged, nil
+  if part == head then
+    marqueeClock, marqueeStep = 0, 0
+  end
+  show()
+  updateTicks()
+  drop(old)
+  release(part)
+end
+
+-- part stays busy until the swap
+local function stage(part, value, drop)
+  part.staged, part.age = value, 0
+  if not head.shown or not bottom.shown then
+    swap(part, drop)
     return
   end
-  for _, name in noctalia.listDir(dataDir) or {} do
-    if string.match(name, "^title%-(%d+)%-%d+%.png$") == gen then
-      noctalia.removeFile(`{dataDir}/{name}`)
-    end
-  end
+  show()
+  updateTicks()
 end
 
 local function renderHead(color)
@@ -195,7 +258,7 @@ local function renderHead(color)
 
   head.busy = true
   local gen = tostring(noctalia.nowMs())
-  local artOut = `{dataDir}/head-{gen}.png`
+  local out = { art = `{dataDir}/head-{gen}.png`, band = `{dataDir}/band-{gen}.png`, title = `{dataDir}/title-{gen}.png`, titleW = 0 }
   local body = sceneBody(track, color)
   noctalia.writeFile(`{dataDir}/art.svg`, svgDoc(body, 0, 0, SPLIT_X + OVERLAP, SPLIT_Y + OVERLAP))
   noctalia.writeFile(`{dataDir}/band.svg`, svgDoc(body, SPLIT_X, 0, W - SPLIT_X, SPLIT_Y + OVERLAP))
@@ -204,35 +267,24 @@ local function renderHead(color)
     FONTS = sh(fontsConf),
     DIR = sh(dataDir),
     ART_W = (SPLIT_X + OVERLAP) * SCALE,
-    ART_OUT = sh(artOut),
-    BAND_W = (W - SPLIT_X) * SCALE,
-    BAND_H = (SPLIT_Y + OVERLAP) * SCALE,
-    AVAIL = MARQUEE_AVAIL,
-    PAD = MARQUEE_PAD,
-    GAP = MARQUEE_GAP,
-    STEP = MARQUEE_STEP,
-    PREFIX = sh(`{dataDir}/title-{gen}`),
+    ART_OUT = sh(out.art),
+    BAND_W = BAND_W * SCALE,
+    BAND_H = HEAD_H * SCALE,
+    BAND_OUT = sh(out.band),
+    TITLE_OUT = sh(out.title),
   })
 
   noctalia.runAsync(script, function(res)
-    head.busy = false
-    local frames = tonumber(string.match(res.stdout or "", "(%d+)%s*$"))
-    if res.exitCode == 0 and frames and frames > 0 then
-      local oldArt, oldGen = head.art, head.gen
+    local px = tonumber(string.match(res.stdout or "", "(%d+)%s*$"))
+    if res.exitCode == 0 and px and px > 0 then
+      out.titleW = px / SCALE
       head.key, head.failedKey = key, nil
-      head.art, head.gen, head.frames = artOut, gen, frames
-      frameIndex, frameClock = 0, 0
-      desktopWidget.setNeedsFrameTick(frames > 1)
-      show()
-      dropHead(oldArt, oldGen)
+      stage(head, out, dropHead)
     else
       head.failedKey = key
       noctalia.log(`phan_site player: title render failed ({res.exitCode}) {res.stderr}`)
-      dropHead(artOut, gen)
-    end
-    if head.pending then
-      head.pending = false
-      redraw()
+      dropHead(out)
+      release(head)
     end
   end, 60000)
 end
@@ -254,20 +306,12 @@ local function renderBottom(color)
   local pngPath = `{dataDir}/bottom-{noctalia.nowMs()}.png`
   noctalia.writeFile(svgPath, svgDoc(sceneBody(track, color), 0, SPLIT_Y, W, H - SPLIT_Y))
   noctalia.runAsync(`FONTCONFIG_FILE={sh(fontsConf)} rsvg-convert -w {W * SCALE} {sh(svgPath)} -o {sh(pngPath)}`, function(res)
-    bottom.busy = false
     if res.exitCode == 0 then
-      local old = bottom.path
-      bottom.key, bottom.path = key, pngPath
-      show()
-      if old then
-        noctalia.removeFile(old)
-      end
+      bottom.key = key
+      stage(bottom, pngPath, dropBottom)
     else
       noctalia.log(`phan_site player: bottom render failed ({res.exitCode}) {res.stderr}`)
-    end
-    if bottom.pending then
-      bottom.pending = false
-      redraw()
+      release(bottom)
     end
   end, 15000)
 end
@@ -416,17 +460,28 @@ function update()
 end
 
 function onFrameTick(deltaMs)
-  if head.frames <= 1 then
+  local delta = math.min(tonumber(deltaMs) or 16, 50)
+  for part, drop in { [head] = dropHead, [bottom] = dropBottom } do
+    if part.staged then
+      part.age += delta
+      if part.age >= PRELOAD_MS then
+        swap(part, drop)
+      end
+    end
+  end
+  if not scrolling() then
     return
   end
-  frameClock += tonumber(deltaMs) or 16
-  local wait = if frameIndex == 0 then MARQUEE_HOLD_MS else MARQUEE_FRAME_MS
-  if frameClock < wait then
-    return
+  marqueeClock += delta
+  local lapMs = (head.shown.titleW + TITLE_GAP) / MARQUEE_SPEED * 1000
+  if marqueeClock >= MARQUEE_HOLD_MS + lapMs then
+    marqueeClock = 0
   end
-  frameClock = 0
-  frameIndex = (frameIndex + 1) % head.frames
-  show()
+  local step = math.floor(math.max(0, marqueeClock - MARQUEE_HOLD_MS) / MARQUEE_STEP_MS)
+  if step ~= marqueeStep then
+    marqueeStep = step
+    show()
+  end
 end
 
 if dataDir then
@@ -440,7 +495,7 @@ if dataDir then
     "</fontconfig>",
   }, "\n"))
   for _, name in noctalia.listDir(dataDir) or {} do
-    if string.match(name, "^title%-%d+%-%d+%.png$") or string.match(name, "^head%-%d+%.png$")
+    if string.match(name, "^title%-[%d%-]+%.png$") or string.match(name, "^band%-%d+%.png$") or string.match(name, "^head%-%d+%.png$")
       or string.match(name, "^bottom%-%d+%.png$") or string.match(name, "^player%-%d+%.png$")
       or string.match(name, "^art%-%d+$") then
       noctalia.removeFile(`{dataDir}/{name}`)
