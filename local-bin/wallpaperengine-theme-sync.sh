@@ -9,6 +9,11 @@ FALLBACK_PALETTE="motherboard"
 
 mkdir -p "$CACHE_DIR" "$FRAME_DIR"
 
+# palette from the gui's color group: "wallpaper vibrant|m3-content" or "custom <name>"
+theme_for_id() {
+    python3 "$HOME/src/gui-for-linux-wallpaperengine/wallpaper_theme.py" "$1" 2>/dev/null || echo wallpaper vibrant
+}
+
 # the running engine's command line (the gui's own path also contains the name)
 engine_cmdline() {
     pgrep -af linux-wallpaperengine 2>/dev/null | grep -- '--bg' | head -1
@@ -54,7 +59,7 @@ apply_fallback() {
 }
 
 sync_theme_for_id() {
-    local id="$1" props="$2"
+    local id="$1" props="$2" theme="${3:-wallpaper vibrant}"
     local item_dir="$WORKSHOP_DIR/$id"
     local project="$item_dir/project.json"
     # each set of options gets its own frame, so a red variant isn't themed from the blue one
@@ -89,8 +94,9 @@ sync_theme_for_id() {
         [ -e "$old_image" ] && gio trash "$old_image"
         # 2 = noctalia unreachable: retry, do not fall back
         noctalia msg wallpaper-set "$out_image" >/dev/null 2>&1 || return 2
-        noctalia msg color-scheme-set wallpaper vibrant >/dev/null 2>&1 || return 2
-        echo "synced theme from wallpaper $id${props:+ ($props)} -> $out_image"
+        # shellcheck disable=SC2086
+        noctalia msg color-scheme-set $theme >/dev/null 2>&1 || return 2
+        echo "synced theme from wallpaper $id${props:+ ($props)} ($theme) -> $out_image"
         return 0
     else
         echo "failed to derive an image for wallpaper $id"
@@ -107,9 +113,10 @@ ipc_down_id=""
 while true; do
     id=$(current_bg_id)
     props=$(current_props)
-    key="$id${props:+ $props}"
+    theme=$(theme_for_id "$id")
+    key="$id${props:+ $props} $theme"
     if [ -n "$id" ] && [ "$key" != "$last_key" ]; then
-        sync_theme_for_id "$id" "$props"
+        sync_theme_for_id "$id" "$props" "$theme"
         rc=$?
         if [ "$rc" -eq 0 ]; then
             last_key="$key"
