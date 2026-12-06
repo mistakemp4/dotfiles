@@ -71,6 +71,7 @@ fsarchiver
 git
 git-delta
 github-cli
+glm
 glmark2
 go
 greetd
@@ -217,6 +218,7 @@ vkmark
 vulkan-icd-loader
 vulkan-radeon
 wayland-protocols
+weston
 wget
 which
 wireplumber

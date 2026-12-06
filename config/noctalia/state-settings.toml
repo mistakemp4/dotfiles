@@ -1,7 +1,7 @@
 config_version = 20
 
 [bar.default]
-background_opacity = 0.87999998033046722
+background_opacity = 0.8799999803304672
 start = [ "launcher", "workspaces", "active_window" ]
 
 [calendar]
@@ -156,7 +156,7 @@ lang = "en"
 [theme]
 builtin = "Nord"
 community_palette = "Oxocarbon"
-custom_palette = "motherboard"
+custom_palette = "we-1916540543-yellow"
 mode = "dark"
 source = "wallpaper"
 wallpaper_scheme = "vibrant"
@@ -184,13 +184,13 @@ wallpaper_scheme = "vibrant"
     enable_builtin_templates = true
 
 [wallpaper.default]
-path = "/home/seal/Pictures/WallPapers/we-3058466347-hd.jpg"
+path = "/home/seal/Pictures/WallPapers/we-3380973162-hd.jpg"
 
 [wallpaper.last]
-path = "/home/seal/Pictures/WallPapers/we-3058466347-hd.jpg"
+path = "/home/seal/Pictures/WallPapers/we-3380973162-hd.jpg"
 
 [wallpaper.monitors.DP-2]
-path = "/home/seal/Pictures/WallPapers/we-3058466347-hd.jpg"
+path = "/home/seal/Pictures/WallPapers/we-3380973162-hd.jpg"
 
 [weather]
 unit = "imperial"

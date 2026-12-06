@@ -110,7 +110,8 @@
         },
         "CallTimer": {
             "enabled": true,
-            "format": "stopwatch"
+            "format": "stopwatch",
+            "showInHoverCard": true
         },
         "CharacterCounter": {
             "enabled": false
@@ -244,7 +245,7 @@
         "ImageZoom": {
             "enabled": true,
             "size": 328.9757414093062,
-            "zoom": 6.410179454184787,
+            "zoom": 2.0820358908369574,
             "nearestNeighbour": false,
             "square": false,
             "invertScroll": true,
@@ -631,6 +632,9 @@
         },
         "BetterYouTubeEmbeds": {
             "enabled": true
+        },
+        "EditUsers": {
+            "enabled": false
         }
     },
     "uiElements": {
@@ -647,7 +651,7 @@
         "authenticated": true,
         "url": "https://api.vencord.dev/",
         "settingsSync": true,
-        "settingsSyncVersion": 1795659254144
+        "settingsSyncVersion": 1796511500824
     },
     "nativeTitleBar": false,
     "disableBackgroundOptimization": true
