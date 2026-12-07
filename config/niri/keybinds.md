@@ -9,7 +9,7 @@
 | `Mod+T` | Terminal (alacritty) |
 | `Mod+D` | App launcher |
 | `Mod+B` | Brave |
-| `Mod+S` | Spotify |
+| `Mod+S` | Spotify (focus if open) |
 | `Mod+E` | File manager (thunar) |
 | `Ctrl+Shift+Escape` | System monitor (btop, in terminal) |
 
