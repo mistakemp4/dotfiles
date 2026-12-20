@@ -284,8 +284,9 @@ def check_wallpaper(report):
 
     running_ids = set(re.findall(r"--bg\s+(\d+)", procs))
     try:
-        synced = (CACHE / "wallpaperengine-theme-sync/last-id").read_text().strip()
-    except OSError:
+        # "<id> [props] <theme>"
+        synced = (CACHE / "wallpaperengine-theme-sync/last-id").read_text().split()[0]
+    except (OSError, IndexError):
         synced = ""
     if not synced:
         report.bad("wallpaper:theme", "theme-sync has no wallpaper recorded")

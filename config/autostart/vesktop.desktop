@@ -2,7 +2,7 @@
 Type=Application
 Name=Vesktop
 Comment=Vesktop autostart script
-Exec=/usr/bin/vesktop
+Exec=/home/seal/.local/bin/vesktop-after-network.sh
 StartupNotify=false
 Terminal=false
 Icon=vesktop
