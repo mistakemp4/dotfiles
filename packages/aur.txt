@@ -1,5 +1,5 @@
 deadlock-modmanager-bin
-millennium-git
+millennium
 spotify
 trayscale
 xivlauncher
